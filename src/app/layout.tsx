@@ -5,6 +5,9 @@ import Header from '@/components/Header';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
+  icons: {
+    icon: '/icon.png', // Asegúrate de que el archivo esté en /public
+  },
   title: 'De todo un Tin | Tienda online',
   description:
     'Explora el catálogo de De todo un Tin y prepara tu pedido por WhatsApp.',
