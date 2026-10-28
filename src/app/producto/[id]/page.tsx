@@ -93,14 +93,19 @@ export default function DetalleProducto() {
   // ---- Producto encontrado ----
   return (
     <section className="inner-page product-detail-page">
-         <Link className="back-link left" href="/#catalogo">
-              <ArrowLeft size={20} /> Volver al Catalogo
-            </Link>
-    
- <div className="product-detail">
+      <Link className="back-link left" href="/#catalogo">
+        <ArrowLeft size={20} /> Volver al catálogo
+      </Link>
+
+      <div className="product-detail">
         <div className="product-detail-image">
           {product.image_url ? (
-            <img src={product.image_url} alt={product.name} />
+            <img
+              src={product.image_url}
+              alt={product.name}
+              className="product-detail-img"
+              loading="lazy"
+            />
           ) : (
             <div className="placeholder-art">
               <ImageIcon size={48} />
@@ -118,9 +123,9 @@ export default function DetalleProducto() {
 
           <div className="product-detail-bottom">
             <strong>
-              ${Number(product.price).toFixed(2)} <small>USD </small>
+              ${Number(product.price).toFixed(2)} <small>USD</small>
             </strong>
-            <span className="product-stock">  Stock: {product.stock}</span>
+            <span className="product-stock">Stock: {product.stock}</span>
           </div>
 
           <button
