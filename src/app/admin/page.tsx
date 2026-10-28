@@ -1,0 +1,670 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { supabase, supabaseConfigured } from '@/lib/supabase';
+import type { Category, Product, StoreSettings } from '@/lib/types';
+import { DEFAULT_SETTINGS } from '@/lib/types';
+import { LogIn, LogOut, Plus, Save, Trash2, Package, Settings, Tags } from 'lucide-react';
+
+const BLANK_PRODUCT = {
+  name: '',
+  description: '',
+  price: '',
+  stock: '0',
+  available: true,
+  category_id: '',
+  image_url: '',
+};
+
+export default function AdminPage() {
+  const [session, setSession] = useState<any>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [roleChecked, setRoleChecked] = useState(false);
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
+
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<'products' | 'categories' | 'settings'>('products');
+
+  const [newCategory, setNewCategory] = useState('');
+  const [draft, setDraft] = useState(BLANK_PRODUCT);
+  const [editId, setEditId] = useState<string | null>(null);
+
+  // ------------------------------------------------------------
+  // Sesión
+  // ------------------------------------------------------------
+  useEffect(() => {
+    if (!supabase) {
+      setAuthChecked(true);
+      return;
+    }
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setAuthChecked(true);
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, s) => {
+      setSession(s);
+      setRoleChecked(false);
+      setAuthChecked(true);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // ------------------------------------------------------------
+  // Rol + datos
+  // ------------------------------------------------------------
+  useEffect(() => {
+    if (!supabase || !session) {
+      setRoleChecked(true);
+      return;
+    }
+    let active = true;
+    setRoleChecked(false);
+
+    (async () => {
+      const { data: profile, error: profileErr } = await supabase!
+        .from('profiles')
+        .select('role')
+        .eq('user_id', session.user.id)
+        .maybeSingle();
+
+      if (!active) return;
+
+      if (profileErr) {
+        setMessage(`Error leyendo perfil: ${profileErr.message}`);
+        setRoleChecked(true);
+        return;
+      }
+
+      const admin = profile?.role === 'admin';
+      setIsAdmin(admin);
+      setRoleChecked(true);
+
+      if (!admin) {
+        setMessage(
+          profile
+            ? 'Esta cuenta no tiene permisos de administrador.'
+            : "Tu usuario no tiene perfil en la base de datos. Ejecuta el INSERT en public.profiles con role='admin'."
+        );
+        return;
+      }
+
+      const [p, c, s] = await Promise.all([
+        supabase!.from('products').select('*').order('created_at', { ascending: false }),
+        supabase!.from('categories').select('*').order('name'),
+        supabase!.from('store_settings').select('*').eq('id', 1).maybeSingle(),
+      ]);
+
+      if (!active) return;
+      if (p.data) setProducts(p.data as Product[]);
+      if (c.data) setCategories(c.data as Category[]);
+      if (s.data) setSettings({ ...DEFAULT_SETTINGS, ...s.data });
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [session]);
+
+  // ------------------------------------------------------------
+  // Acciones: auth
+  // ------------------------------------------------------------
+  async function login(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) {
+      setMessage('Configura Supabase en .env.local para habilitar la administración.');
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    setBusy(false);
+    setMessage(error ? 'No se pudo iniciar sesión. Revisa tus credenciales.' : '');
+  }
+
+  async function logout() {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setIsAdmin(false);
+    setProducts([]);
+    setCategories([]);
+    setMessage('');
+  }
+
+  // ------------------------------------------------------------
+  // Acciones: productos
+  // ------------------------------------------------------------
+  async function refreshProducts() {
+    if (!supabase) return;
+    const { data } = await supabase
+      .from('products')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (data) setProducts(data as Product[]);
+  }
+
+  async function saveProduct(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || !isAdmin) return;
+
+    setBusy(true);
+    const payload = {
+      name: draft.name.trim(),
+      description: draft.description.trim(),
+      price: Number(draft.price),
+      stock: Number(draft.stock),
+      available: draft.available,
+      category_id: draft.category_id || null,
+      image_url: draft.image_url || null,
+    };
+
+    const result = editId
+      ? await supabase.from('products').update(payload).eq('id', editId)
+      : await supabase.from('products').insert(payload);
+
+    setBusy(false);
+
+    if (result.error) {
+      setMessage(`No se pudo guardar: ${result.error.message}`);
+      return;
+    }
+
+    setMessage('Producto guardado correctamente.');
+    setDraft(BLANK_PRODUCT);
+    setEditId(null);
+    refreshProducts();
+  }
+
+  async function uploadImage(file: File) {
+    if (!supabase || !isAdmin) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      setMessage('La imagen debe pesar menos de 5 MB.');
+      return;
+    }
+
+    const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+    const path = `${crypto.randomUUID()}.${ext}`;
+
+    const { error } = await supabase.storage
+      .from('product-images')
+      .upload(path, file, { upsert: false, contentType: file.type });
+
+    if (error) {
+      setMessage(`No se pudo subir la imagen: ${error.message}`);
+      return;
+    }
+
+    const { data } = supabase.storage.from('product-images').getPublicUrl(path);
+    setDraft((d) => ({ ...d, image_url: data.publicUrl }));
+    setMessage('Foto subida. Guarda el producto para aplicar el cambio.');
+  }
+
+  async function deleteProduct(id: string) {
+    if (!supabase || !isAdmin || !confirm('¿Eliminar este producto?')) return;
+    const { error } = await supabase.from('products').delete().eq('id', id);
+    setMessage(error ? `Error: ${error.message}` : 'Producto eliminado.');
+    refreshProducts();
+  }
+
+  // ------------------------------------------------------------
+  // Acciones: categorías
+  // ------------------------------------------------------------
+  async function addCategory(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || !isAdmin || !newCategory.trim()) return;
+
+    const slug = newCategory
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+
+    const { error } = await supabase.from('categories').insert({ name: newCategory.trim(), slug });
+    setMessage(error ? `No se pudo crear: ${error.message}` : 'Categoría creada.');
+    setNewCategory('');
+
+    const { data } = await supabase.from('categories').select('*').order('name');
+    if (data) setCategories(data as Category[]);
+  }
+
+  async function deleteCategory(id: string) {
+    if (!supabase || !isAdmin || !confirm('¿Eliminar categoría? Los productos asociados quedarán sin categoría.')) return;
+    const { error } = await supabase.from('categories').delete().eq('id', id);
+    setMessage(error ? error.message : 'Categoría eliminada.');
+
+    const { data } = await supabase.from('categories').select('*').order('name');
+    if (data) setCategories(data as Category[]);
+  }
+
+  // ------------------------------------------------------------
+  // Acciones: configuración
+  // ------------------------------------------------------------
+  async function saveSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || !isAdmin) return;
+    const { error } = await supabase.from('store_settings').upsert({ id: 1, ...settings });
+    setMessage(error ? `No se pudo guardar: ${error.message}` : 'Configuración guardada.');
+  }
+
+  // ------------------------------------------------------------
+  // Render: Supabase no configurado
+  // ------------------------------------------------------------
+  if (!supabaseConfigured) {
+    return (
+      <section className="inner-page admin-page">
+        <div className="page-title">
+          <span className="eyebrow blue">ADMINISTRACIÓN</span>
+          <h1>Panel de tu tienda</h1>
+          <p>Gestiona productos, categorías y detalles de entrega.</p>
+        </div>
+        <div className="admin-warning">
+          <h2>Falta conectar la base de datos</h2>
+          <p>
+            Para habilitar el panel, crea un proyecto en Supabase, ejecuta{' '}
+            <code>supabase/schema.sql</code> y completa las variables de entorno en{' '}
+            <code>.env.local</code>. Después reinicia el servidor.
+          </p>
+        </div>
+      </section>
+    );
+  }
+
+  // Render: comprobando sesión
+  if (!authChecked) {
+    return (
+      <section className="inner-page admin-page">
+        <div className="empty-state">Comprobando sesión…</div>
+      </section>
+    );
+  }
+
+  // Render: sin sesión → login
+  if (!session) {
+    return (
+      <section className="inner-page admin-page">
+        <div className="page-title">
+          <span className="eyebrow blue">ACCESO PRIVADO</span>
+          <h1>Administración</h1>
+          <p>Esta sección es solo para la persona administradora.</p>
+        </div>
+        <form className="login-card" onSubmit={login}>
+          <span className="admin-logo">
+            <LogIn size={25} />
+          </span>
+          <h2>Iniciar sesión</h2>
+          <label>
+            Correo electrónico
+            <input
+              required
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="username"
+            />
+          </label>
+          <label>
+            Contraseña
+            <input
+              required
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+            />
+          </label>
+          {message && <p className="form-error">{message}</p>}
+          <button className="button button-primary full-button" disabled={busy}>
+            {busy ? 'Entrando…' : 'Entrar al panel'}
+          </button>
+          <p className="muted small">
+            Crea primero el usuario en Supabase Authentication y asígnale el rol admin mediante SQL.
+          </p>
+        </form>
+      </section>
+    );
+  }
+
+  // Render: verificando rol
+  if (!roleChecked) {
+    return (
+      <section className="inner-page admin-page">
+        <div className="empty-state">Verificando permisos…</div>
+      </section>
+    );
+  }
+
+  // Render: no admin
+  if (!isAdmin) {
+    return (
+      <section className="inner-page">
+        <div className="admin-warning">
+          <h2>Acceso denegado</h2>
+          <p>{message || 'Tu usuario no tiene el rol de administrador.'}</p>
+          <button className="button button-outline" onClick={logout}>
+            Cerrar sesión
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  // ------------------------------------------------------------
+  // Render: panel de admin
+  // ------------------------------------------------------------
+  return (
+    <section className="inner-page admin-page">
+      <div className="admin-heading">
+        <div>
+          <span className="eyebrow blue">PANEL DE CONTROL</span>
+          <h1>Hola, administradora</h1>
+          <p>Actualiza el catálogo y la información de tu tienda.</p>
+        </div>
+        <button className="button button-outline" onClick={logout}>
+          <LogOut size={16} /> Salir
+        </button>
+      </div>
+
+      <div className="admin-stats">
+        <div>
+          <Package size={21} />
+          <span>Productos</span>
+          <strong>{products.length}</strong>
+        </div>
+        <div>
+          <Tags size={21} />
+          <span>Categorías</span>
+          <strong>{categories.length}</strong>
+        </div>
+        <div>
+          <Settings size={21} />
+          <span>Disponibles</span>
+          <strong>{products.filter((p) => p.available && p.stock > 0).length}</strong>
+        </div>
+      </div>
+
+      <div className="admin-tabs">
+        <button className={tab === 'products' ? 'active' : ''} onClick={() => setTab('products')}>
+          Productos
+        </button>
+        <button className={tab === 'categories' ? 'active' : ''} onClick={() => setTab('categories')}>
+          Categorías
+        </button>
+        <button className={tab === 'settings' ? 'active' : ''} onClick={() => setTab('settings')}>
+          Tienda, pagos y entrega
+        </button>
+      </div>
+
+      {message && (
+        <p className="admin-message" role="status">
+          {message}
+        </p>
+      )}
+
+      {/* -------------------- TAB PRODUCTOS -------------------- */}
+      {tab === 'products' && (
+        <div className="admin-columns">
+          <form className="form-card admin-editor" onSubmit={saveProduct}>
+            <h2>{editId ? 'Editar producto' : 'Añadir producto'}</h2>
+
+            <label>
+              Nombre del producto *
+              <input
+                required
+                value={draft.name}
+                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              />
+            </label>
+
+            <label>
+              Descripción
+              <textarea
+                rows={3}
+                value={draft.description}
+                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+              />
+            </label>
+
+            <div className="form-grid">
+              <label>
+                Precio (USD) *
+                <input
+                  required
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={draft.price}
+                  onChange={(e) => setDraft({ ...draft, price: e.target.value })}
+                />
+              </label>
+              <label>
+                Existencias *
+                <input
+                  required
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={draft.stock}
+                  onChange={(e) => setDraft({ ...draft, stock: e.target.value })}
+                />
+              </label>
+            </div>
+
+            <label>
+              Categoría
+              <select
+                value={draft.category_id}
+                onChange={(e) => setDraft({ ...draft, category_id: e.target.value })}
+              >
+                <option value="">Sin categoría</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Fotografía
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/avif"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) uploadImage(f);
+                }}
+              />
+              <small>JPG, PNG, WebP o AVIF · máximo 5 MB</small>
+            </label>
+
+            {draft.image_url && (
+              <img className="admin-image-preview" src={draft.image_url} alt="Vista previa del producto" />
+            )}
+
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={draft.available}
+                onChange={(e) => setDraft({ ...draft, available: e.target.checked })}
+              />{' '}
+              Mostrar como disponible
+            </label>
+
+            <div className="editor-actions">
+              <button className="button button-primary" disabled={busy}>
+                <Save size={16} />
+                {busy ? 'Guardando…' : editId ? 'Guardar cambios' : 'Publicar producto'}
+              </button>
+              {editId && (
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={() => {
+                    setDraft(BLANK_PRODUCT);
+                    setEditId(null);
+                  }}
+                >
+                  Cancelar
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div className="admin-product-list">
+            <h2>Catálogo ({products.length})</h2>
+            {products.length === 0 ? (
+              <p className="muted">Aún no hay productos. Añade el primero.</p>
+            ) : (
+              products.map((p) => (
+                <article className="admin-product-row" key={p.id}>
+                  <div className="admin-row-image">
+                    {p.image_url ? <img src={p.image_url} alt="" /> : <Package size={20} />}
+                  </div>
+                  <div className="admin-row-content">
+                    <strong>{p.name}</strong>
+                    <span>
+                      ${Number(p.price).toFixed(2)} USD · Stock: {p.stock}
+                    </span>
+                    <small className={p.available && p.stock > 0 ? 'status-good' : 'status-off'}>
+                      {p.available && p.stock > 0 ? 'Disponible' : 'No disponible'}
+                    </small>
+                  </div>
+                  <button
+                    className="icon-button"
+                    onClick={() => {
+                      setDraft({
+                        name: p.name,
+                        description: p.description || '',
+                        price: String(p.price),
+                        stock: String(p.stock),
+                        available: p.available,
+                        category_id: p.category_id || '',
+                        image_url: p.image_url || '',
+                      });
+                      setEditId(p.id);
+                    }}
+                    aria-label={`Editar ${p.name}`}
+                  >
+                    ✎
+                  </button>
+                  <button
+                    className="icon-button danger"
+                    onClick={() => deleteProduct(p.id)}
+                    aria-label={`Eliminar ${p.name}`}
+                  >
+                    <Trash2 size={17} />
+                  </button>
+                </article>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* -------------------- TAB CATEGORÍAS -------------------- */}
+      {tab === 'categories' && (
+        <div className="form-card category-manager">
+          <h2>Gestionar categorías</h2>
+          <p className="muted">
+            Crea las categorías que necesites, por ejemplo electrodomésticos o útiles del hogar.
+          </p>
+          <form className="inline-form" onSubmit={addCategory}>
+            <input
+              required
+              value={newCategory}
+              onChange={(e) => setNewCategory(e.target.value)}
+              placeholder="Nombre de la categoría"
+            />
+            <button className="button button-primary">
+              <Plus size={16} /> Crear
+            </button>
+          </form>
+          {categories.map((c) => (
+            <div className="category-row" key={c.id}>
+              <span>{c.name}</span>
+              <button
+                className="icon-button danger"
+                onClick={() => deleteCategory(c.id)}
+                aria-label={`Eliminar categoría ${c.name}`}
+              >
+                <Trash2 size={17} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* -------------------- TAB CONFIGURACIÓN -------------------- */}
+      {tab === 'settings' && (
+        <form className="form-card settings-form" onSubmit={saveSettings}>
+          <h2>Información general de la tienda</h2>
+
+          <label>
+            Número de WhatsApp (con código de país, solo números)
+            <input
+              required
+              value={settings.whatsapp}
+              onChange={(e) => setSettings({ ...settings, whatsapp: e.target.value })}
+            />
+          </label>
+
+          <label>
+            Dirección fija de recogida
+            <textarea
+              required
+              rows={2}
+              value={settings.pickup_address}
+              onChange={(e) => setSettings({ ...settings, pickup_address: e.target.value })}
+            />
+          </label>
+
+          <label>
+            Tarifa fija de domicilio (USD)
+            <input
+              required
+              type="number"
+              min="0"
+              step="0.01"
+              value={settings.delivery_fee}
+              onChange={(e) => setSettings({ ...settings, delivery_fee: Number(e.target.value) })}
+            />
+          </label>
+
+          <label>
+            Detalles de domicilios
+            <textarea
+              rows={4}
+              value={settings.delivery_description}
+              onChange={(e) => setSettings({ ...settings, delivery_description: e.target.value })}
+            />
+          </label>
+
+          <label>
+            Métodos de pago
+            <textarea
+              rows={5}
+              value={settings.payment_methods}
+              onChange={(e) => setSettings({ ...settings, payment_methods: e.target.value })}
+              placeholder="Describe aquí los métodos de pago aceptados"
+            />
+          </label>
+
+          <button className="button button-primary">
+            <Save size={16} /> Guardar configuración
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}
