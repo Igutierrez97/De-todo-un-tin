@@ -1,11 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Search, SlidersHorizontal, ShoppingBag, Image as ImageIcon } from 'lucide-react';
+import { Search, SlidersHorizontal, ShoppingBag, Image as ImageIcon, Car } from 'lucide-react';
 import { supabase, supabaseConfigured } from '@/lib/supabase';
 import { DEMO_CATEGORIES, DEMO_PRODUCTS, type Category, type Product } from '@/lib/types';
 import { useStore } from '@/components/StoreProvider';
 import { useRouter } from 'next/navigation';
+
+
+
+
 export default function HomePage() {
   const [products, setProducts] = useState<Product[]>(
     supabaseConfigured ? [] : DEMO_PRODUCTS.filter((p) => p.available && p.stock > 0)
@@ -77,40 +81,47 @@ export default function HomePage() {
 
   return (
     <>
-      {/* -------------------- HERO -------------------- */}
-      <section className="hero">
-        <div className="hero-copy">
-          <span className="eyebrow">BIENVENIDA A TU TIENDA</span>
-          <h1>
-            Encuentra eso que
-            <br />
-            <em>te hace falta.</em>
-          </h1>
-          <p>
-            Productos para tu hogar y tu día a día, en un catálogo fácil de explorar. Elige tus
-            favoritos y prepara tu pedido por WhatsApp.
-          </p>
-          <a className="button button-light" href="#catalogo">
-            Explorar catálogo <ShoppingBag size={17} />
-          </a>
-        </div>
-        <div className="hero-art">
-          <div className="art-circle circle-one" />
-          <div className="art-circle circle-two" />
-          <div className="art-card">
-            <span>DE TODO</span>
-            <strong>un Tin</strong>
-            <div className="art-goods">
-              <span>🏠</span>
-              <span>🛍️</span>
-              <span>✨</span>
-            </div>
-            <small>Lo que buscas, más cerca</small>
-          </div>
-          <span className="sparkle sparkle-a">✦</span>
-          <span className="sparkle sparkle-b">✧</span>
-        </div>
-      </section>
+     {/* -------------------- HERO -------------------- */}
+<section className="hero">
+  <div className="hero-copy">
+    <span className="eyebrow">BIENVENIDO A ¡DE TODO UN TIN!</span>
+    <h1>
+      Tu tienda y tu taxi,
+      <br />
+      <em>en un solo lugar.</em>
+    </h1>
+    <p>
+      Compra productos para tu hogar, y solicita tu TAXI en La Habana. Arma tu pedido en  [Explorar Catálogo👇], o pide
+      tu viaje en [Solicitar Taxi👇], y coordina todo por WhatsApp de forma rápida y sencilla.
+    </p>
+
+    <div className="hero-actions">
+      <a className="button button-light" href="#catalogo">
+        Explorar catálogo <ShoppingBag size={17} />
+      </a>
+      <a className="button button-outline hero-taxi-button" href="/taxi">
+        <Car size={17} /> Solicitar taxi
+      </a>
+    </div>
+  </div>
+
+  <div className="hero-art">
+    <div className="art-circle circle-one" />
+    <div className="art-circle circle-two" />
+    <div className="art-card">
+      <span>DE TODO</span>
+      <strong>un Tin</strong>
+      <div className="art-goods">
+        <span>🏠</span>
+        <span>🛍️</span>
+        <span>✨</span>
+      </div>
+      <small>Lo que buscas, más cerca</small>
+    </div>
+    <span className="sparkle sparkle-a">✦</span>
+    <span className="sparkle sparkle-b">✧</span>
+  </div>
+</section>
 
       {/* -------------------- CATÁLOGO -------------------- */}
       <section id="catalogo" className="catalog-section">
@@ -194,45 +205,56 @@ export default function HomePage() {
         ) : (
           <div className="product-grid">
             {shown.map((p, i) => (
-              <article className="product-card" key={p.id} onClick={()=>router.push(`/producto/${p.id}`)}>
-                <div className={`product-image product-image-${i % 4}`}>
-                  {p.image_url ? (
-                    <img src={p.image_url} alt={p.name} />
-                  ) : (
-                    <div className="placeholder-art">
-                      <ImageIcon size={35} />
-                      <span>Foto del producto</span>
-                    </div>
-                  )}
-                  <span className="available-tag">Disponible</span>
-                </div>
-                <div className="product-info">
-                  <span className="product-category">
-                    {p.category?.name ||
-                      categories.find((c) => c.id === p.category_id)?.name ||
-                      'Productos'}
-                  </span>
-                  <h3>{p.name}</h3>
-                  <p>{p.description}</p>
-                  <div className="product-bottom">
-                    <strong>
-                      ${Number(p.price).toFixed(2)} <small>USD</small>
-                    </strong>
-                    <button
-                      className="add-button"
-                      onClick={() => handleAdd(p)}
-                      aria-label={`Añadir ${p.name} al carrito`}
-                    >
-                      <ShoppingBag size={17} />
-                      <span>Añadir</span>
-                    </button>
-                  </div>
-                </div>
-              </article>
+              <article
+  className="product-card"
+  key={p.id}
+  onClick={() => router.push(`/producto/${p.id}`)}
+>
+  <div className={`product-image product-image-${i % 4}`}>
+    {p.image_url ? (
+      <img src={p.image_url} alt={p.name} />
+    ) : (
+      <div className="placeholder-art">
+        <ImageIcon size={35} />
+        <span>Foto del producto</span>
+      </div>
+    )}
+    <span className="available-tag">Disponible</span>
+  </div>
+
+  <div className="product-info">
+    <span className="product-category">
+      {p.category?.name ||
+        categories.find((c) => c.id === p.category_id)?.name ||
+        'Productos'}
+    </span>
+    <h3>{p.name}</h3>
+    <p>{p.description}</p>
+
+    <div className="product-bottom">
+      <strong>
+        ${Number(p.price).toFixed(2)} <small>USD</small>
+      </strong>
+      <button
+        className="add-button"
+        onClick={(e) => {
+          e.stopPropagation(); // 👈 evita que el clic llegue al <article>
+          handleAdd(p);
+        }}
+        aria-label={`Añadir ${p.name} al carrito`}
+      >
+        <ShoppingBag size={17} />
+        <span>Añadir</span>
+      </button>
+    </div>
+  </div>
+</article>
             ))}
           </div>
         )}
       </section>
+
+     
 
       {/* -------------------- TOAST -------------------- */}
       {notice && (
