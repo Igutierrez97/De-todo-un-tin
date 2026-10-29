@@ -3,6 +3,7 @@ import './globals.css';
 import { StoreProvider } from '@/components/StoreProvider';
 import Header from '@/components/Header';
 import Link from 'next/link';
+import { Analytics } from '@vercel/analytics/next';
 
 export const metadata: Metadata = {
   icons: {
@@ -32,6 +33,7 @@ export default function RootLayout({
             <Link href="/informacion">Métodos de pago y entregas</Link>
           </footer>
         </StoreProvider>
+        <Analytics />
       </body>
     </html>
   );
