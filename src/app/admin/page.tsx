@@ -34,6 +34,8 @@ export default function AdminPage() {
   const [tab, setTab] = useState<'products' | 'categories' | 'settings'>('products');
 
   const [newCategory, setNewCategory] = useState('');
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+const [editingCategoryName, setEditingCategoryName] = useState('');
   const [draft, setDraft] = useState(BLANK_PRODUCT);
   const [editId, setEditId] = useState<string | null>(null);
 
@@ -100,7 +102,7 @@ export default function AdminPage() {
 
       const [p, c, s] = await Promise.all([
         supabase!.from('products').select('*').order('created_at', { ascending: false }),
-        supabase!.from('categories').select('*').order('name'),
+supabase!.from('categories').select('*').order('position').order('name'),
         supabase!.from('store_settings').select('*').eq('id', 1).maybeSingle(),
       ]);
 
@@ -230,11 +232,15 @@ export default function AdminPage() {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
 
-    const { error } = await supabase.from('categories').insert({ name: newCategory.trim(), slug });
+    const nextPosition =
+    categories.length > 0 ? Math.max(...categories.map((c) => c.position)) + 1 : 1;
+      const { error } = await supabase.from('categories').insert({ name: newCategory.trim(), slug, position: nextPosition });
+
     setMessage(error ? `No se pudo crear: ${error.message}` : 'Categoría creada.');
     setNewCategory('');
 
-    const { data } = await supabase.from('categories').select('*').order('name');
+    const { data } = await supabase.from('categories').select('*').order('name').order('position')
+;
     if (data) setCategories(data as Category[]);
   }
 
@@ -243,9 +249,106 @@ export default function AdminPage() {
     const { error } = await supabase.from('categories').delete().eq('id', id);
     setMessage(error ? error.message : 'Categoría eliminada.');
 
-    const { data } = await supabase.from('categories').select('*').order('name');
+    const { data } = await supabase.from('categories').select('*') .order('position')
+.order('name');
     if (data) setCategories(data as Category[]);
   }
+
+  // ------------------------------------------------------------
+// Acciones: editar nombre de categoría
+// ------------------------------------------------------------
+function startEditCategory(c: Category) {
+  setEditingCategoryId(c.id);
+  setEditingCategoryName(c.name);
+}
+
+function cancelEditCategory() {
+  setEditingCategoryId(null);
+  setEditingCategoryName('');
+}
+
+async function saveCategoryName(id: string) {
+  if (!supabase || !isAdmin) return;
+
+  const name = editingCategoryName.trim();
+  if (!name) {
+    setMessage('El nombre no puede estar vacío.');
+    return;
+  }
+
+  const slug = name
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  const { error } = await supabase
+    .from('categories')
+    .update({ name, slug })
+    .eq('id', id);
+
+  if (error) {
+    setMessage(`No se pudo actualizar: ${error.message}`);
+    return;
+  }
+
+  setMessage('Categoría actualizada.');
+  cancelEditCategory();
+
+  const { data } = await supabase
+    .from('categories')
+    .select('*')
+    .order('position')
+    .order('name');
+  if (data) setCategories(data as Category[]);
+}
+  // ------------------------------------------------------------
+// Acciones: reordenar categorías
+// ------------------------------------------------------------
+async function moveCategory(id: string, direction: 'up' | 'down') {
+  if (!supabase || !isAdmin) return;
+
+  const sorted = [...categories].sort((a, b) => a.position - b.position);
+  const index = sorted.findIndex((c) => c.id === id);
+  if (index === -1) return;
+
+  const swapWith = direction === 'up' ? index - 1 : index + 1;
+  if (swapWith < 0 || swapWith >= sorted.length) return;
+
+  const a = sorted[index];
+  const b = sorted[swapWith];
+
+  // Intercambio de posiciones
+  const newA = { ...a, position: b.position };
+  const newB = { ...b, position: a.position };
+
+  // Actualización optimista (se ve al instante)
+  setCategories(
+    categories
+      .map((c) => (c.id === a.id ? newA : c.id === b.id ? newB : c))
+      .sort((x, y) => x.position - y.position)
+  );
+
+  // Persistir en Supabase
+  const [r1, r2] = await Promise.all([
+    supabase.from('categories').update({ position: newA.position }).eq('id', newA.id),
+    supabase.from('categories').update({ position: newB.position }).eq('id', newB.id),
+  ]);
+
+  if (r1.error || r2.error) {
+    setMessage(`No se pudo reordenar: ${r1.error?.message || r2.error?.message}`);
+    // Revertir recargando desde BD
+    const { data } = await supabase
+      .from('categories')
+      .select('*')
+      .order('position')
+      .order('name');
+    if (data) setCategories(data as Category[]);
+  } else {
+    setMessage('Orden de categorías actualizado.');
+  }
+}
 
   // ------------------------------------------------------------
   // Acciones: configuración
@@ -573,37 +676,104 @@ export default function AdminPage() {
       )}
 
       {/* -------------------- TAB CATEGORÍAS -------------------- */}
-      {tab === 'categories' && (
-        <div className="form-card category-manager">
-          <h2>Gestionar categorías</h2>
-          <p className="muted">
-            Crea las categorías que necesites, por ejemplo electrodomésticos o útiles del hogar.
-          </p>
-          <form className="inline-form" onSubmit={addCategory}>
-            <input
-              required
-              value={newCategory}
-              onChange={(e) => setNewCategory(e.target.value)}
-              placeholder="Nombre de la categoría"
-            />
-            <button className="button button-primary">
-              <Plus size={16} /> Crear
-            </button>
-          </form>
-          {categories.map((c) => (
-            <div className="category-row" key={c.id}>
-              <span>{c.name}</span>
+    {tab === 'categories' && (
+  <div className="form-card category-manager">
+    <h2>Gestionar categorías</h2>
+    <p className="muted">
+      Crea las categorías que necesites y usa las flechas para definir el orden en que
+      aparecerán en la tienda. Las primeras de la lista serán las primeras que vea el cliente.
+    </p>
+
+    <form className="inline-form" onSubmit={addCategory}>
+      <input
+        required
+        value={newCategory}
+        onChange={(e) => setNewCategory(e.target.value)}
+        placeholder="Nombre de la categoría"
+      />
+      <button className="button button-primary">
+        <Plus size={16} /> Crear
+      </button>
+    </form>
+
+    {[...categories]
+      .sort((a, b) => a.position - b.position)
+      .map((c, index, arr) => (
+        <div className="category-row" key={c.id}>
+          {editingCategoryId === c.id ? (
+            // --- Modo edición ---
+            <div className="category-edit">
+              <input
+                autoFocus
+                value={editingCategoryName}
+                onChange={(e) => setEditingCategoryName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') saveCategoryName(c.id);
+                  if (e.key === 'Escape') cancelEditCategory();
+                }}
+                aria-label={`Nuevo nombre para ${c.name}`}
+              />
               <button
-                className="icon-button danger"
-                onClick={() => deleteCategory(c.id)}
-                aria-label={`Eliminar categoría ${c.name}`}
+                className="button button-primary"
+                type="button"
+                onClick={() => saveCategoryName(c.id)}
               >
-                <Trash2 size={17} />
+                Guardar
+              </button>
+              <button
+                className="button button-outline"
+                type="button"
+                onClick={cancelEditCategory}
+              >
+                Cancelar
               </button>
             </div>
-          ))}
+          ) : (
+            // --- Modo lectura ---
+            <>
+              <span>{c.name}</span>
+
+              <div className="category-actions">
+                <button
+                  className="icon-button"
+                  onClick={() => startEditCategory(c)}
+                  aria-label={`Editar ${c.name}`}
+                  title="Editar nombre"
+                >
+                  ✎
+                </button>
+                <button
+                  className="icon-button"
+                  onClick={() => moveCategory(c.id, 'up')}
+                  disabled={index === 0}
+                  aria-label={`Subir ${c.name}`}
+                  title="Subir"
+                >
+                  ↑
+                </button>
+                <button
+                  className="icon-button"
+                  onClick={() => moveCategory(c.id, 'down')}
+                  disabled={index === arr.length - 1}
+                  aria-label={`Bajar ${c.name}`}
+                  title="Bajar"
+                >
+                  ↓
+                </button>
+                <button
+                  className="icon-button danger"
+                  onClick={() => deleteCategory(c.id)}
+                  aria-label={`Eliminar categoría ${c.name}`}
+                >
+                  <Trash2 size={17} />
+                </button>
+              </div>
+            </>
+          )}
         </div>
-      )}
+      ))}
+  </div>
+)}
 
       {/* -------------------- TAB CONFIGURACIÓN -------------------- */}
       {tab === 'settings' && (

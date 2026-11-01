@@ -441,4 +441,54 @@
     width: 100%;
     justify-content: center;
   }
+  /* Acciones de orden en la lista de categorías del admin */
+.category-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.category-actions .icon-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+/* Edición en línea de categorías */
+.category-edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.category-edit input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #dce4f0;
+  border-radius: 9px;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--ink);
+  background: #fff;
+  outline: 0;
+}
+
+.category-edit input:focus {
+  border-color: #80a9ff;
+  box-shadow: 0 0 0 3px #155eef12;
+}
+
+.category-edit .button {
+  padding: 10px 14px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .category-edit {
+    flex-wrap: wrap;
+  }
+  .category-edit input {
+    flex-basis: 100%;
+  }
+}
 }
