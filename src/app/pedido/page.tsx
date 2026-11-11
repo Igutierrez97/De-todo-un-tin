@@ -269,16 +269,7 @@ export default function OrderPage() {
                   </label>
                 </div>
               )}
-              <label className="textarea-label">
-                Descripción o indicaciones{' '}
-                <textarea
-                  rows={3}
-                  maxLength={500}
-                  value={form.description}
-                  onChange={(e) => update('description', e.target.value)}
-                  placeholder="Referencia para encontrar la dirección u otra indicación (opcional)"
-                />
-              </label>
+            
             </section>
 
             {error && (
