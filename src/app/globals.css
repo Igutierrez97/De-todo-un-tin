@@ -492,37 +492,3 @@
   }
 }
 }
-
-/* Experiencia móvil: bienvenida como pantalla inicial y catálogo independiente */
-.catalog-link-mobile { display: none; }
-.catalog-link-desktop { display: inline-flex; }
-
-@media (max-width: 767px) {
-  .home-catalog-section { display: none; }
-  .hero {
-    min-height: calc(100svh - 78px);
-    grid-template-columns: 1fr;
-    padding: 42px 22px 36px;
-    gap: 22px;
-    text-align: center;
-    align-content: center;
-  }
-  .hero-copy { margin: 0 auto; }
-  .hero h1 { font-size: clamp(2.25rem, 10vw, 3.2rem); }
-  .hero-copy > p { font-size: .94rem; line-height: 1.65; margin: 0 auto 24px; }
-  .hero-actions { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 360px; margin: 0 auto; }
-  .hero-actions .button { width: 100%; min-height: 52px; }
-  .catalog-link-desktop { display: none !important; }
-  .catalog-link-mobile { display: inline-flex; }
-  .hero-art { height: 165px; }
-  .circle-one { width: 165px; height: 165px; }
-  .circle-two { width: 130px; height: 130px; }
-  .art-card { width: 145px; height: 138px; border-radius: 18px; }
-  .art-card > strong { font-size: 1.8rem; }
-  .art-goods { gap: 7px; margin: 6px 0; }
-  .art-goods span { width: 30px; height: 30px; border-radius: 9px; font-size: 1rem; }
-  .art-card small { font-size: .58rem; }
-  .sparkle { font-size: 1.7rem; }
-  .catalog-route-section { width: 100%; padding: 18px 16px 42px; }
-  .catalog-home-link { display: inline-flex; margin: 16px 16px 0; }
-}
