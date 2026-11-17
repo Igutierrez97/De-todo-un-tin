@@ -101,7 +101,8 @@ export default function Header() {
                   transformOrigin: 'top right',
                 }}
               >
-                <MenuLink href="/" onClick={() => setOpen(false)}>Catálogo</MenuLink>
+                <MenuLink href="/catalogo" onClick={() => setOpen(false)}>Catálogo</MenuLink>
+                <MenuLink href="/taxi" onClick={() => setOpen(false)}>Solicitar taxi</MenuLink>
                 <MenuLink href="/transportes" onClick={() => setOpen(false)}>Transportes</MenuLink>
                 <MenuLink href="/informacion" onClick={() => setOpen(false)}>Pagos y entregas</MenuLink>
 
