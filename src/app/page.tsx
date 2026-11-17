@@ -96,7 +96,10 @@ export default function HomePage() {
     </p>
 
     <div className="hero-actions">
-      <a className="button button-light" href="#catalogo">
+      <a className="button button-light catalog-link-desktop" href="#catalogo">
+        Explorar catálogo <ShoppingBag size={17} />
+      </a>
+      <a className="button button-light catalog-link-mobile" href="/catalogo">
         Explorar catálogo <ShoppingBag size={17} />
       </a>
       <a className="button button-outline hero-taxi-button" href="/taxi">
@@ -124,7 +127,7 @@ export default function HomePage() {
 </section>
 
       {/* -------------------- CATÁLOGO -------------------- */}
-      <section id="catalogo" className="catalog-section">
+      <section id="catalogo" className="catalog-section home-catalog-section">
         <div className="section-heading">
           <div>
             <span className="eyebrow blue">NUESTRO CATÁLOGO</span>
