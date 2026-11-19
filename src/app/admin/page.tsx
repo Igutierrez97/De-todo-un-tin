@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { supabase, supabaseConfigured } from '@/lib/supabase';
 import type { Category, Product, StoreSettings } from '@/lib/types';
 import { DEFAULT_SETTINGS } from '@/lib/types';
-import { LogIn, LogOut, Plus, Save, Trash2, Package, Settings, Tags } from 'lucide-react';
+import { LogIn, LogOut, Plus, Save, Trash2, Package, Settings, Tags, Search } from 'lucide-react';
 
 const BLANK_PRODUCT = {
   name: '',
@@ -26,6 +26,7 @@ export default function AdminPage() {
   const [password, setPassword] = useState('');
 
   const [products, setProducts] = useState<Product[]>([]);
+  const [productSearch, setProductSearch] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
 
@@ -38,6 +39,20 @@ export default function AdminPage() {
 const [editingCategoryName, setEditingCategoryName] = useState('');
   const [draft, setDraft] = useState(BLANK_PRODUCT);
   const [editId, setEditId] = useState<string | null>(null);
+
+  const normalizedProductSearch = productSearch
+    .trim()
+    .normalize('NFD')
+    .replace(/[\\u0300-\\u036f]/g, '')
+    .toLowerCase();
+  const filteredProducts = products.filter((product) => {
+    if (!normalizedProductSearch) return true;
+    const searchableText = `${product.name} ${product.description || ''}`
+      .normalize('NFD')
+      .replace(/[\\u0300-\\u036f]/g, '')
+      .toLowerCase();
+    return searchableText.includes(normalizedProductSearch);
+  });
 
   // ------------------------------------------------------------
   // Sesión
@@ -625,11 +640,28 @@ async function moveCategory(id: string, direction: 'up' | 'down') {
           </form>
 
           <div className="admin-product-list">
-            <h2>Catálogo ({products.length})</h2>
+            <h2>Catálogo ({filteredProducts.length}{productSearch.trim() ? ` de ${products.length}` : ''})</h2>
+            <div style={{ position: 'relative', marginBottom: '1rem' }}>
+              <Search
+                size={18}
+                aria-hidden="true"
+                style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }}
+              />
+              <input
+                type="search"
+                value={productSearch}
+                onChange={(e) => setProductSearch(e.target.value)}
+                placeholder="Buscar por nombre o descripción..."
+                aria-label="Buscar productos por nombre o descripción"
+                style={{ width: '100%', boxSizing: 'border-box', padding: '0.75rem 0.75rem 0.75rem 2.5rem', border: '1px solid #cbd5e1', borderRadius: '10px' }}
+              />
+            </div>
             {products.length === 0 ? (
               <p className="muted">Aún no hay productos. Añade el primero.</p>
+            ) : filteredProducts.length === 0 ? (
+              <p className="muted">No se encontraron productos que coincidan con “{productSearch}”.</p>
             ) : (
-              products.map((p) => (
+              filteredProducts.map((p) => (
                 <article className="admin-product-row" key={p.id}>
                   <div className="admin-row-image">
                     {p.image_url ? <img src={p.image_url} alt="" /> : <Package size={20} />}
