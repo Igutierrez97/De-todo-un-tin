@@ -43,8 +43,8 @@ const [editingCategoryName, setEditingCategoryName] = useState('');
   const normalizeSearchText = (value: string) =>
     value
       .normalize('NFD')
-      .replace(/[\\u0300-\\u036f]/g, '')
-      .toLowerCase()
+      .replace(/\p{M}/gu, '')
+      .toLocaleLowerCase('es')
       .trim();
 
   const normalizedProductSearch = normalizeSearchText(productSearch);
