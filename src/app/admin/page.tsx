@@ -43,51 +43,14 @@ const [editingCategoryName, setEditingCategoryName] = useState('');
   const normalizeSearchText = (value: string) =>
     value
       .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[\\u0300-\\u036f]/g, '')
       .toLowerCase()
       .trim();
-
-  const isCloseSearchMatch = (query: string, word: string) => {
-    if (word.includes(query) || query.includes(word)) return true;
-    if (query.length < 4) return false;
-
-    // Permite pequeños errores al escribir: una letra, o dos en palabras largas.
-    const maxDistance = query.length >= 8 ? 2 : 1;
-    if (Math.abs(query.length - word.length) > maxDistance) return false;
-
-    let previous = Array.from({ length: word.length + 1 }, (_, i) => i);
-    for (let i = 1; i <= query.length; i++) {
-      const current = [i];
-      let rowMin = i;
-      for (let j = 1; j <= word.length; j++) {
-        const cost = query[i - 1] === word[j - 1] ? 0 : 1;
-        current[j] = Math.min(
-          current[j - 1] + 1,
-          previous[j] + 1,
-          previous[j - 1] + cost
-        );
-        rowMin = Math.min(rowMin, current[j]);
-      }
-      if (rowMin > maxDistance) return false;
-      previous = current;
-    }
-    return previous[word.length] <= maxDistance;
-  };
 
   const normalizedProductSearch = normalizeSearchText(productSearch);
   const filteredProducts = products.filter((product) => {
     if (!normalizedProductSearch) return true;
-
-    const searchableText = normalizeSearchText(
-      `${product.name} ${product.description || ''}`
-    );
-    const words = searchableText.split(/\s+/).filter(Boolean);
-    const searchTerms = normalizedProductSearch.split(/\s+/).filter(Boolean);
-
-    // Cada término puede aparecer en cualquier parte del nombre o descripción.
-    return searchTerms.every((term) =>
-      words.some((word) => isCloseSearchMatch(term, word))
-    );
+    return normalizeSearchText(product.name).includes(normalizedProductSearch);
   });
 
   // ------------------------------------------------------------
